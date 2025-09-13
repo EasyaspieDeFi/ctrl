@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Controller Client</title>
+<body style="font:14px system-ui; line-height:1.4; max-width:900px; margin:24px;">
+  <h1>Controller Client</h1>
+  <div style="margin:12px 0; display:flex; gap:8px; flex-wrap:wrap;">
+    <button id="refresh">Refresh Status</button>
+    <button id="arm">Arm</button>
+    <button id="disarm">Disarm</button>
+    <button id="start">Start Polling</button>
+    <button id="testA">Simulate “A”</button>
+    <span id="status" style="margin-left:8px;"></span>
+  </div>
+
+  <div style="display:flex; gap:16px; flex-wrap:wrap;">
+    <div style="flex:1; min-width:340px;">
+      <h3>Gamepads</h3>
+      <pre id="pads" style="background:#111;color:#0f0;padding:12px;height:180px;overflow:auto;"></pre>
+    </div>
+    <div style="flex:1; min-width:340px;">
+      <h3>Log</h3>
+      <pre id="log" style="background:#111;color:#0f0;padding:12px;height:180px;overflow:auto;"></pre>
+    </div>
+  </div>
+
+<script>
+const BASE = location.origin + "/api";   // via tunnel or reverse proxy
+const TOKEN = "";               // (not required for health; used for POSTs)
+
+const BTN_NAME = { // standard mapping (Xbox on Chrome/Edge)
+  0:"A",1:"B",2:"X",3:"Y",4:"LB",5:"RB",6:"LT",7:"RT",
+  8:"BACK",9:"START",10:"LS",11:"RS",12:"DUP",13:"DDOWN",14:"DLEFT",15:"DRIGHT",16:"GUIDE"
+};
+
+const padsEl = document.querySelector("#pads");
+const logEl  = document.querySelector("#log");
+const statusEl = document.querySelector("#status");
+
+function log(...a){ logEl.textContent += a.join(" ")+"\n"; logEl.scrollTop = logEl.scrollHeight; }
+function showPads(){
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  let out = "";
+  for (let i=0;i<gps.length;i++){
+    const gp = gps[i];
+    if (!gp) continue;
+    out += `#${gp.index} ${gp.id}  mapping=${gp.mapping||'n/a'}  buttons=${gp.buttons.length} axes=${gp.axes.length}\n`;
+  }
+  if (!out) out = "(no pads yet — press any button to wake it)";
+  padsEl.textContent = out;
+}
+
+async function health(){
+  const r=await fetch(`${BASE}/health`);
+  const j=await r.json();
+  statusEl.textContent = `ok=${j.ok} armed=${j.armed}`;
+  log("HEALTH ->", JSON.stringify(j));
+}
+
+async function arm(v){
+  const r=await fetch(`${BASE}/arm`, {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "X-API-Token": TOKEN },
+    body: JSON.stringify({armed: !!v})
+  });
+  log("ARM ->", JSON.stringify(await r.json()));
+  await health();
+}
+
+async function sendPadEvent(idx, button, type, value){
+  const url = `${BASE}/pad/event`;
+  const evt = { idx, button: String(button), type, value };
+  log(`[PAD] POST -> ${url} ${JSON.stringify(evt)}`);
+  const r = await fetch(url, {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "X-API-Token": TOKEN },
+    body: JSON.stringify(evt)
+  });
+  const j = await r.json();
+  log("RESP ->", JSON.stringify(j));
+}
+
+let polling = false;
+let prev = {}; // prev[padIndex][buttonIndex] -> 0/1
+
+function step(){
+  if (!polling) return;
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i=0;i<gps.length;i++){
+    const gp = gps[i]; if (!gp) continue;
+    const p = prev[gp.index] ||= {};
+    for (let b=0;b<gp.buttons.length;b++){
+      const pressed = gp.buttons[b]?.pressed ? 1 : 0;
+      const was = p[b] || 0;
+      if (pressed && !was){
+        const name = gp.mapping === "standard" ? (BTN_NAME[b] || b) : b;
+        sendPadEvent(gp.index, name, "press", 1).catch(e=>log("ERR", e.message));
+      }
+      if (!pressed && was){
+        const name = gp.mapping === "standard" ? (BTN_NAME[b] || b) : b;
+        sendPadEvent(gp.index, name, "release", 0).catch(e=>log("ERR", e.message));
+      }
+      p[b] = pressed;
+    }
+  }
+  showPads();
+  requestAnimationFrame(step);
+}
+
+// UI wiring
+document.querySelector("#refresh").onclick = ()=>health();
+document.querySelector("#arm").onclick     = ()=>arm(true);
+document.querySelector("#disarm").onclick  = ()=>arm(false);
+document.querySelector("#start").onclick   = ()=>{
+  if (!polling){
+    polling = true;
+    log("Polling started. Press any controller button.");
+    step();
+  }
+};
+document.querySelector("#testA").onclick   = ()=>sendPadEvent(0, "A", "press", 1);
+
+// Wake hints
+window.addEventListener("gamepadconnected", e => { log("Gamepad connected:", e.gamepad.id, "index", e.gamepad.index); showPads(); });
+window.addEventListener("gamepaddisconnected", e => { log("Gamepad disconnected:", e.gamepad.id); showPads(); });
+
+// Initial
+log("Open this page, click 'Start Polling', then press any button.");
+showPads();
+health();
+</script>
+</body>

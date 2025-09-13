@@ -1,0 +1,24 @@
+# Python venvs
+.venv/
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Env files (API keys/secrets)
+.env
+*.env
+
+# System
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Certs & auth
+*.pem
+*.key
+*.crt
+/etc/nginx/.htpasswd
