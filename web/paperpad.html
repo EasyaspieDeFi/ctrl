@@ -14,7 +14,7 @@ const $ = (id)=>document.getElementById(id);
 let armed=false, padIndex=null, lastButtons={};
 
 async function api(path, opts={}){
-  const res = await fetch('/api'+path, {credentials:'include', headers:{'X-CTRL-CSRF':'__INJECT_AT_DEPLOY__'}, headers:{'X-CTRL-CSRF':'YOUR_KEY'}, ...opts});
+  const res = await fetch('/api'+path, {credentials:'include', headers:{'X-CTRL-CSRF':'97fb219f44502d27f7a428dc3dec2112'}, headers:{'X-CTRL-CSRF':'YOUR_KEY'}, ...opts});
   if(!res.ok){const t=await res.text(); throw new Error(t||res.statusText)}
   return res.json();
 }

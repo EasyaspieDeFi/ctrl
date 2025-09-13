@@ -1,66 +1,51 @@
 (() => {
-  // Write to your on-page log() if present, else console
+  const CSRF = '97fb219f44502d27f7a428dc3dec2112';
   const pageLog = (m) => (window.log ? window.log(m) : console.log('[gp]', m));
 
-  let started = false, announced = false, chosen;
+  async function api(path, opts={}) {
+    const res = await fetch('/api'+path, {
+      credentials: 'include',  // works fine with Basic Auth
+      headers: {'X-CTRL-CSRF': CSRF, 'Content-Type':'application/json'},
+      ...opts,
+    });
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    return res.json();
+  }
 
-  function startPolling(manual = false) {
-    if (started) return;
-    started = true;
-    pageLog('Gamepad polling started' + (manual ? ' (manual)' : '') + '… press any controller button');
-    requestAnimationFrame(function loop() {
-      const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
-      if (!announced && pads.length) {
-        chosen = pads.find(p => p.mapping === 'standard') || pads[0];
-        if (chosen) {
-          announced = true;
-          window.__pad = chosen;
-          pageLog(`Detected gamepad: ${chosen.id} (index ${chosen.index}, buttons ${chosen.buttons.length}, axes ${chosen.axes.length}, mapping=${chosen.mapping||'n/a'})`);
-          window.dispatchEvent(new CustomEvent('pad:connected', { detail: { id: chosen.id, index: chosen.index } }));
-        }
+  // convenience actions (call these on button press)
+  window.ctrlApi = {
+    status: () => api('/status'),
+    armOn:  () => api('/arm/on',  {method:'POST'}),
+    armOff: () => api('/arm/off', {method:'POST'}),
+    buy: (symbol, qty, price=null) =>
+      api('/hl/paper/order', {method:'POST', body: JSON.stringify({symbol, side:'buy', qty, price})}),
+    sell: (symbol, qty, price=null) =>
+      api('/hl/paper/order', {method:'POST', body: JSON.stringify({symbol, side:'sell', qty, price})}),
+    positions: () => api('/hl/paper/positions'),
+  };
+
+  // minimal polling to prove it works without touching your UI wiring:
+  let started=false, chosen;
+  function poll() {
+    if (!started) return;
+    const pads = (navigator.getGamepads && navigator.getGamepads()) ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+    if (!chosen && pads.length) chosen = pads.find(p=>p.mapping==='standard') || pads[0];
+    if (chosen) {
+      const b = chosen.buttons.map((x,i)=>x.pressed?i:null).filter(i=>i!==null);
+      if (b.includes(0)) { // A -> buy tiny
+        window.ctrlApi.buy('BTC-PERP', 0.001).then(r=>pageLog('BUY', r)).catch(e=>pageLog('BUY fail', e));
       }
-      // Keep looping even after detection; your app reads buttons elsewhere
-      requestAnimationFrame(loop);
-    });
-  }
-
-  // Visible UI so you can explicitly trigger a user gesture even if the app stops propagation
-  function addKickButton() {
-    if (document.getElementById('gp-kick')) return;
-    const b = document.createElement('button');
-    b.id = 'gp-kick';
-    b.textContent = 'Enable Controller';
-    Object.assign(b.style, {
-      position:'fixed', right:'16px', bottom:'16px',
-      zIndex: 999999, padding:'10px 14px', borderRadius:'10px',
-      boxShadow:'0 2px 10px rgba(0,0,0,.2)', border:'1px solid #ddd',
-      background:'#fff', cursor:'pointer', font:'14px system-ui, sans-serif'
-    });
-    b.addEventListener('click', () => startPolling(true), { capture:true });
-    document.body.appendChild(b);
-  }
-
-  // Treat ANY user gesture as permission; use capture so stopPropagation doesn't block us
-  ['click','pointerdown','keydown','touchstart'].forEach(evt =>
-    window.addEventListener(evt, () => startPolling(false), { capture:true, once:true, passive:true })
-  );
-
-  // Native events from the browser
-  window.addEventListener('gamepadconnected', e => { pageLog('Event: gamepadconnected ' + e.gamepad.id); startPolling(false); }, { capture:true });
-  window.addEventListener('gamepaddisconnected', e => { pageLog('Event: gamepaddisconnected ' + e.gamepad.id); started=false; announced=false; chosen=undefined; }, { capture:true });
-
-  // Add the visible button after DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', addKickButton, { once:true });
-  } else {
-    addKickButton();
-  }
-
-  // Absolute last resort: start after a short delay if the page already had interaction
-  setTimeout(() => {
-    if (!started && (document.hasFocus() || document.visibilityState === 'visible')) {
-      pageLog('FYI: auto-arming gamepad polling after delay');
-      startPolling(false);
+      if (b.includes(1)) { // B -> sell tiny
+        window.ctrlApi.sell('BTC-PERP', 0.001).then(r=>pageLog('SELL', r)).catch(e=>pageLog('SELL fail', e));
+      }
+      if (b.includes(9)) { // START -> toggle arm
+        window.ctrlApi.status().then(s => {
+          const go = s.armed ? 'off' : 'on';
+          return window.ctrlApi['arm'+(go==='on'?'On':'Off')]().then(r=>pageLog('ARM '+go.toUpperCase(), r));
+        }).catch(e=>pageLog('ARM fail', e));
+      }
     }
-  }, 1500);
+    requestAnimationFrame(poll);
+  }
+  window.startGamepad = () => { started=true; pageLog('Polling gamepad...'); poll(); };
 })();

@@ -1,10 +1,11 @@
-from pydantic import BaseModel, Field
-from typing import Optional, Literal
+from typing import Literal, Optional
+from pydantic import BaseModel
 
-Side = Literal["buy","sell"]
+class ArmRequest(BaseModel):
+    armed: bool
 
-class PaperOrder(BaseModel):
-    symbol: str = Field(..., examples=["BTC-PERP"])
-    side: Side
-    qty: float = Field(..., gt=0)
-    price: Optional[float] = None  # None => market
+class OrderRequest(BaseModel):
+    symbol: str
+    side: Literal["buy", "sell"]
+    qty: float
+    price: Optional[float] = None

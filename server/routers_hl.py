@@ -1,33 +1,30 @@
-from fastapi import Depends
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Header
 import os
-from .models import PaperOrder
 from .state import get_guard
-from .secure import require_csrf
+from .models import OrderRequest
 
 router = APIRouter()
 
 @router.get("/meta")
 def meta():
-    return {"ok": True, "network": os.getenv("HL_NETWORK", "testnet"), "note": "stub meta until HL SDK wired"}
+    return {"ok": True, "network": os.getenv("HL_NETWORK","testnet"), "note": "stub meta until HL SDK wired"}
 
 @router.get("/user")
 def user():
-    return {"ok": True, "account": os.getenv("HL_ACCOUNT_ADDRESS", None), "note": "stub user until HL SDK wired"}
+    return {"ok": True, "account": os.getenv("HL_ACCOUNT_ADDRESS"), "note": "stub user until HL SDK wired"}
 
-# --- Paper trading ---
 @router.post("/paper/order")
-def paper_order(order: PaperOrder, _: bool = Depends(require_csrf)):
+def paper_order(req: OrderRequest, csrf: str | None = Header(None, alias="X-CTRL-CSRF")):
+    key = os.getenv("CTRL_CSRF_KEY")
+    if key and csrf != key:
+        raise HTTPException(status_code=403, detail="Bad CSRF")
     g = get_guard()
-    # Even in paper, require explicit ARM to prevent accidental orders
     if not g.armed:
-        return {"ok": False, "error": "DISARMED"}
-    return g.broker.place(symbol=order.symbol, side=order.side, qty=order.qty, price=order.price)
+        raise HTTPException(status_code=400, detail="Not armed")
+    fill = g.broker.order(req.symbol, req.side, req.qty, req.price)
+    return {"ok": True, "fill": fill}
 
 @router.get("/paper/positions")
 def paper_positions():
-    return {"ok": True, "positions": get_guard().broker.get_positions()}
-
-@router.get("/paper/trades")
-def paper_trades():
-    return {"ok": True, "trades": get_guard().broker.get_trades()}
+    g = get_guard()
+    return {"ok": True, "positions": g.broker.positions}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Controller Trader (ctrl.onpointalgos.com)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/controller-trader-ctrl
+EnvironmentFile=/opt/controller-trader-ctrl/server/.env
+ExecStart=/opt/controller-trader-ctrl/venv/bin/uvicorn server.main:app --host 127.0.0.1 --port 5057 --workers 2
+User=www-data
+Group=www-data
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
