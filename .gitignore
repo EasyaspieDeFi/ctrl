@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtualenvs & local artifacts
+venv/
+.env
+*.log
+
+# System/OS cruft
+.DS_Store
+
+# TLS/htpasswd (we don't commit secrets)
+infra/nginx/*.crt
+infra/nginx/*.key
+/etc/nginx/.htpasswd

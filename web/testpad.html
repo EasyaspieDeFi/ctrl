@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"/>
+<title>Gamepad diag</title>
+<style>body{font:14px system-ui;margin:2rem}pre{background:#111;color:#0f0;padding:1rem;white-space:pre-wrap}</style>
+<button id="start" style="font-size:18px;padding:.6rem 1rem">Start gamepad</button>
+<pre id="log">Idle…</pre>
+<script>
+const logEl = document.getElementById('log');
+const log = (...a)=>{logEl.textContent = a.map(x=>typeof x==='string'?x:JSON.stringify(x,null,2)).join(' ')};
+let started=false, chosen=null;
+function snapshot(){
+  const pads = (navigator.getGamepads && navigator.getGamepads()) ? Array.from(navigator.getGamepads()) : [];
+  const live = pads.filter(Boolean);
+  if (!chosen && live.length) chosen = live.find(p=>p.mapping==='standard') || live[0];
+  const view = live.map(p=>({id:p.id, index:p.index, connected:p.connected, mapping:p.mapping, buttons:p.buttons.length, axes:p.axes.length}));
+  log('pads:', view, '\nchosen:', chosen && {id:chosen.id,index:chosen.index,mapping:chosen.mapping});
+}
+function loop(){
+  if (!started) return;
+  snapshot();
+  if (chosen){
+    const pressed = chosen.buttons.map((b,i)=>b.pressed?i:null).filter(i=>i!==null);
+    const axes = chosen.axes.slice(0,4).map(v=>+v.toFixed(3));
+    logEl.textContent += `\nbuttons: ${pressed.join(',')||'-'} axes: ${JSON.stringify(axes)}`;
+  }
+  requestAnimationFrame(loop);
+}
+window.addEventListener('gamepadconnected', e=>{log('connected:', e.gamepad.id);});
+window.addEventListener('gamepaddisconnected', e=>{log('disconnected:', e.gamepad.id);});
+document.getElementById('start').onclick=()=>{
+  started=true; log('start → press a controller button…'); loop();
+};
+</script>
