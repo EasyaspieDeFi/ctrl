@@ -53,3 +53,5 @@ app.include_router(_router)
 # ---------------------------------
 from .ctrl_health import router as _ctrl_router
 app.include_router(_ctrl_router)
+from .compat_api import router as _compat_router
+app.include_router(_compat_router)
