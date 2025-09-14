@@ -1,26 +1,59 @@
+# /opt/controller-trader-ctrl/server/hl_api_broker.py
 import os
-from dataclasses import dataclass
+from hyperliquid.info import Info
+from hyperliquid.utils import constants
+from hyperliquid.exchange import Exchange
 
-@dataclass
 class HLApiBroker:
-    def __post_init__(self):
+    def __init__(self):
         self.network = os.getenv("HL_NETWORK", "testnet")
-        self.key     = os.getenv("HL_API_KEY")
-        self.secret  = os.getenv("HL_API_SECRET")
-        self.base    = os.getenv("HL_API_BASE", "").strip() or "https://api.hyperliquid.xyz"
-        self.dry     = os.getenv("HL_DRY_RUN","1").lower() in ("1","true","yes","y")
+        self.dry = os.getenv("HL_DRY_RUN", "1").lower() in ("1", "true", "yes", "y")
+        self.sk = os.getenv("HL_PRIVATE_KEY")  # required for live trading
 
-    def ready(self):
-        return bool(self.key and self.secret)
+        if self.network == "mainnet":
+            self.api_url = constants.MAINNET_API_URL
+        else:
+            self.api_url = constants.TESTNET_API_URL
 
-    # ---- Replace these with actual HL endpoints when you’re ready ----
-    def order(self, symbol: str, side: str, qty: float, price: float|None=None):
-        if self.dry:
-            return {"dry_run": True, "network": self.network, "symbol": symbol,
-                    "side": side, "qty": qty, "price": price}
-        raise NotImplementedError("Wire the real HL order API here")
+        # info always safe to use (no signing)
+        self.info = Info(self.api_url, skip_ws=True)
 
-    def positions(self):
-        if self.dry:
-            return {"dry_run": True, "positions": {}}
-        raise NotImplementedError("Wire the real HL positions API here")
+        # only build Exchange if we have a private key
+        self.exchange = None
+        if not self.dry and self.sk:
+            self.exchange = Exchange(self.api_url, self.sk)
+
+    def place_market(self, symbol: str, side: str, qty: float):
+        """
+        Market order (buy/sell). Dry-run returns a dict.
+        """
+        if self.dry or not self.exchange:
+            return {
+                "dry_run": True,
+                "network": self.network,
+                "symbol": symbol,
+                "side": side,
+                "qty": qty,
+                "price": None,
+            }
+
+        # live order
+        is_buy = side.lower() == "buy"
+        try:
+            result = self.exchange.market_order(symbol, is_buy, qty)
+            return {
+                "dry_run": False,
+                "network": self.network,
+                "symbol": symbol,
+                "side": side,
+                "qty": qty,
+                "result": result,
+            }
+        except Exception as e:
+            return {
+                "ok": False,
+                "error": str(e),
+                "symbol": symbol,
+                "side": side,
+                "qty": qty,
+            }
