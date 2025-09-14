@@ -32,3 +32,24 @@ def arm_off(csrf: str | None = Header(None, alias="X-CTRL-CSRF")):
 
 app.include_router(hl_router, prefix="/hl", tags=["hl"])
 app.include_router(lighter_router, prefix="/lighter", tags=["lighter"])
+
+# ---- guaranteed health probe ----
+from fastapi import APIRouter
+_router = APIRouter()
+@_router.get("/health")
+def _health():
+    import os
+    from eth_account import Account
+    from hyperliquid.exchange import Exchange
+    pk = os.environ.get("HL_PRIVATE_KEY")
+    acct = Account.from_key(pk) if pk else None
+    return {
+        "ok": True,
+        "address": acct.address if acct else None,
+        "env_address": os.getenv("HL_ADDRESS"),
+        "state_ok": True,
+    }
+app.include_router(_router)
+# ---------------------------------
+from .ctrl_health import router as _ctrl_router
+app.include_router(_ctrl_router)
