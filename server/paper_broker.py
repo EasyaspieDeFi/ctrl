@@ -1,27 +1,34 @@
-from dataclasses import dataclass, field
-from time import time
-from typing import Dict
-
-@dataclass
-class PaperBroker:
-    positions: Dict[str, float] = field(default_factory=dict)
-
-    def _px(self, symbol: str, price: float | None) -> float:
-        return float(price) if price is not None else 1.0
-
-    def order(self, symbol: str, side: str, qty: float, price: float | None = None):
-        px = self._px(symbol, price)
-        pos = self.positions.get(symbol, 0.0)
-        if side == "buy":
-            pos += qty
+def build_order(symbol: str, side: str, qty: float, price: float | None = None, live: bool = False):
+    """Construct order dict for live vs paper mode."""
+    if live:
+        # Default to MARKET unless a real price is supplied
+        if price and price > 0 and price != 1:
+            return {
+                "symbol": normalize_symbol(symbol),
+                "side": side,
+                "qty": qty,
+                "type": "limit",
+                "price": price
+            }
         else:
-            pos -= qty
-        self.positions[symbol] = pos
+            return {
+                "symbol": normalize_symbol(symbol),
+                "side": side,
+                "qty": qty,
+                "type": "market"
+            }
+    else:
+        # paper fill for testing
         return {
-            "ts": int(time()*1000),
-            "symbol": symbol,
+            "symbol": symbol.upper(),
             "side": side,
             "qty": qty,
-            "price": px,
-            "pos_after": pos,
+            "price": price or 1,
+            "type": "paper"
         }
+
+def normalize_symbol(sym: str) -> str:
+    s = sym.strip().upper()
+    if not s.endswith("-PERP"):
+        s += "-PERP"
+    return s
