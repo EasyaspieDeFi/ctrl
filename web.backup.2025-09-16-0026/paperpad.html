@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"/>
+<title>HL Paper Pad</title>
+<style>body{font:14px system-ui;margin:2rem}button{font-size:16px;padding:.5rem 1rem;margin:.25rem}</style>
+<h2>HL Paper Controller</h2>
+<div>Symbol: <input id="sym" value="BTC-PERP" size="12">
+Size: <input id="sz" value="0.001" size="6">
+<button id="arm">ARM: OFF</button>
+<button id="start">Enable Controller</button>
+</div>
+<pre id="log">Idle…</pre>
+<script>
+const log = (...a)=>{document.getElementById('log').textContent = a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ')+'\n'+document.getElementById('log').textContent};
+const $ = (id)=>document.getElementById(id);
+let armed=false, padIndex=null, lastButtons={};
+
+async function api(path, opts={}){
+  const res = await fetch('/api'+path, {credentials:'include', headers:{'X-CTRL-CSRF':'97fb219f44502d27f7a428dc3dec2112'}, headers:{'X-CTRL-CSRF':'YOUR_KEY'}, ...opts});
+  if(!res.ok){const t=await res.text(); throw new Error(t||res.statusText)}
+  return res.json();
+}
+
+async function refreshArm(){
+  const j = await api('/arm');
+  armed = !!j.armed; $('arm').textContent = 'ARM: '+(armed?'ON':'OFF');
+}
+
+$('arm').onclick = async ()=>{
+  const j = await api(armed?'/arm/off':'/arm/on', {method:'POST'});
+  armed = j.armed; $('arm').textContent = 'ARM: '+(armed?'ON':'OFF');
+};
+
+$('start').onclick = ()=>{
+  log('enable controller → press any button once');
+  requestAnimationFrame(loop);
+};
+
+function loop(){
+  const pads = navigator.getGamepads?.() || [];
+  const live = Array.from(pads).filter(Boolean);
+  if(!live.length){ requestAnimationFrame(loop); return; }
+  if(padIndex==null) padIndex = live[0].index;
+  const p = live.find(x=>x.index===padIndex) || live[0];
+  const pressed = p.buttons.map((b,i)=>b.pressed?i:null).filter(i=>i!==null);
+
+  // Detect rising edges only
+  const now = {}; pressed.forEach(i=>now[i]=1);
+  const just = i=> now[i] && !lastButtons[i];
+  // A(0)=BUY, B(1)=SELL, LB(4)=size-, RB(5)=size+, Y(3)=toggle ARM
+  if(just(3)){ $('arm').click(); }
+  if(just(4)){ let v=parseFloat($('sz').value)||0; v=Math.max(0.0001, +(v*0.5).toFixed(6)); $('sz').value=v; log('size-', v); }
+  if(just(5)){ let v=parseFloat($('sz').value)||0; v=+(v*2).toFixed(6); $('sz').value=v; log('size+', v); }
+  if(just(0)){ fire('buy'); }
+  if(just(1)){ fire('sell'); }
+
+  lastButtons = now;
+  requestAnimationFrame(loop);
+}
+
+async function fire(side){
+  try{
+    const body = JSON.stringify({symbol:$('sym').value.trim(), side, qty:parseFloat($('sz').value)});
+    const j = await api('/hl/paper/order',{method:'POST', headers:{'Content-Type':'application/json'}, body});
+    log(side.toUpperCase(), j);
+  }catch(e){ log('ERR', e.message); }
+}
+
+window.addEventListener('load', refreshArm);
+</script>
