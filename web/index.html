@@ -1,119 +1,321 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Controller Trader</title>
-  <style>
-    :root { --bg:#0b0d10; --fg:#e8eaf0; --muted:#9aa3af; --panel:#0f1318; --border:#1a1f26; --ok:#1b6f3c; --warn:#933; --accent:#1c4f9a; }
-    *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;color:var(--fg);background:var(--bg)}
-    header{padding:16px 20px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)}
-    header h1{font-size:18px;margin:0}
-    .pill{border:1px solid #2a3340;padding:6px 10px;border-radius:999px;font-size:12px;background:#12161c}
-    .pill.armed{background:#0a341b;border-color:var(--ok)} .pill.disarmed{background:#341a1a;border-color:var(--warn)}
-    .wrap{max-width:1060px;margin:0 auto;padding:20px} section{border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;background:var(--panel)}
-    h2{font-size:16px;margin:0 0 10px 0} .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-    input,select{background:var(--bg);color:var(--fg);border:1px solid #2a3340;border-radius:8px;padding:8px 10px}
-    input[type="number"]{width:120px}
-    .btn{background:var(--ok);border:none;color:#fff;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:600}
-    .btn.gray{background:#2a3340} .btn.blue{background:var(--accent)} .btn.red{background:var(--warn)}
-    .log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;white-space:pre-wrap;background:#0c0f13;border-radius:8px;padding:10px;border:1px solid var(--border);max-height:240px;overflow:auto}
-    .kbd{font-family:ui-monospace,Menlo,Consolas,monospace;background:#1a1f26;padding:2px 6px;border-radius:6px;border:1px solid #2a3340}
-    small.muted{color:var(--muted)}
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ctrlr • gamepad crypto perps</title>
+<style>
+  :root {
+    --bg:#0c0f14; --panel:#121724; --muted:#9198b5;
+    --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --btn:#3b82f6;
+    --txt:#e6ebff; --dim:#aab2d9; --chip:#1f2433;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  .max{max-width:1000px;margin:28px auto;padding:0 16px}
+  .h1{font-weight:700;font-size:20px;display:flex;align-items:center;gap:10px}
+  .status{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .dot{width:10px;height:10px;border-radius:9999px;background:#777}
+  .panel{background:var(--panel);border:1px solid #1b2133;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .col{flex:1 1 240px;min-width:220px}
+  label{display:block;color:var(--dim);font-size:12px;margin-bottom:6px}
+  input,select{width:100%;background:#0e1320;color:var(--txt);border:1px solid #1f2740;border-radius:10px;padding:10px}
+  input:focus,select:focus{outline:none;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.25)}
+  .btn{cursor:pointer;border:0;border-radius:12px;padding:12px 16px;font-weight:700;background:var(--btn);color:white}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .btn.green{background:var(--ok)} .btn.red{background:var(--bad)} .btn.amber{background:var(--warn)}
+  .chip{display:inline-block;background:var(--chip);border:1px solid #222a42;color:#c7d0ff;border-radius:9999px;padding:4px 10px;font-size:12px;margin:2px 6px 0 0}
+  .log{height:260px;overflow:auto;background:#0a0e19;border:1px solid #162037;border-radius:12px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .muted{color:var(--muted)}
+</style>
 </head>
 <body>
-  <header>
-    <h1>Controller Trader</h1>
-    <div id="pill" class="pill disarmed">DISARMED</div>
-    <div class="pill">API: <span id="apiChip">https://ctrl.onpointalgos.com/api</span></div>
-  </header>
-
-  <div class="wrap">
-    <section>
-      <h2>1) Connection & Safety</h2>
-      <div class="row">
-        <label>API Base: <input id="apiBase" size="40" value="https://ctrl.onpointalgos.com/api"/></label>
-        <button class="btn gray" id="pingBtn">Ping</button>
-        <button class="btn" id="armOn">ARM ON</button>
-        <button class="btn red" id="armOff">ARM OFF</button>
-      </div>
-      <div style="margin-top:8px"><small class="muted">If you change the API Base, hit <span class="kbd">Ping</span> once.</small></div>
-    </section>
-
-    <section>
-      <h2>2) Exchange, Symbols & Sizes</h2>
-      <div class="row">
-        <label>Exchange:
-          <select id="exchange"><option value="hl">Hyperliquid</option><option value="lighter">Lighter</option></select>
-        </label>
-        <label>HYPE size: <input id="qtyHYPE" type="number" step="0.01" value="10"/></label>
-        <label>ETH size: <input id="qtyETH" type="number" step="0.01" value="1"/></label>
-        <label>BTC size: <input id="qtyBTC" type="number" step="0.0001" value="0.02"/></label>
-        <button class="btn blue" id="saveSizes">Save</button>
-        <span><small class="muted">Hold <span class="kbd">RT</span>=×2, <span class="kbd">LT</span>=×5 multipliers.</small></span>
-      </div>
-    </section>
-
-    <section>
-      <h2>3) Gamepad</h2>
-      <div style="margin-bottom:8px">
-        <small class="muted"><b>Mapping:</b> <span class="kbd">A/B</span>=BUY/SELL HYPE, <span class="kbd">X/Y</span>=BUY/SELL ETH, <span class="kbd">LB/RB</span>=BUY/SELL BTC, <span class="kbd">START/BACK</span>=ARM on/off, <span class="kbd">GUIDE</span>=PANIC, <span class="kbd">D-Pad</span>=Close (Up=HYPE, Right=ETH, Down=BTC, Left=Cancel All).</small>
-      </div>
-      <div class="row"><button class="btn gray" id="startPad">Start gamepad</button><span id="padName"><small class="muted">Gamepad: <em>not connected</em></small></span></div>
-    </section>
-
-    <section>
-      <h2>Manual Actions</h2>
-      <div class="row">
-        <button class="btn" data-act="buy" data-sym="HYPE">BUY HYPE</button>
-        <button class="btn red" data-act="sell" data-sym="HYPE">SELL HYPE</button>
-        <button class="btn" data-act="buy" data-sym="ETH">BUY ETH</button>
-        <button class="btn red" data-act="sell" data-sym="ETH">SELL ETH</button>
-        <button class="btn" data-act="buy" data-sym="BTC">BUY BTC</button>
-        <button class="btn red" data-act="sell" data-sym="BTC">SELL BTC</button>
-        <button class="btn gray" id="cancelAll">Cancel All</button>
-        <button class="btn red" id="panic">PANIC Close All</button>
-      </div>
-    </section>
-
-    <section><h2>Log</h2><div id="log" class="log"></div></section>
+<div class="max">
+  <div class="row">
+    <div class="h1">ctrlr • gamepad crypto perps</div>
+    <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">DISARMED</span></div>
   </div>
 
+  <!-- 1) Connection -->
+  <div class="panel">
+    <div class="row">
+      <div class="col">
+        <label>API Base</label>
+        <input id="apiBase" placeholder="http://IP:8000/api" />
+        <div class="muted" style="margin-top:6px">Example: <code>http://165.232.135.147:8000/api</code></div>
+      </div>
+      <div class="col" style="align-self:flex-end">
+        <button class="btn" id="saveApi">Save & Ping</button>
+      </div>
+      <div class="col" style="align-self:flex-end">
+        <button class="btn" id="healthBtn">Health</button>
+      </div>
+      <div class="col" style="align-self:flex-end">
+        <button class="btn green" id="armOn">ARM ON</button>
+      </div>
+      <div class="col" style="align-self:flex-end">
+        <button class="btn red" id="armOff">ARM OFF</button>
+      </div>
+      <div class="col" style="align-self:flex-end">
+        <button class="btn amber" id="panicBtn">⚠️ PANIC — Close All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) Quick settings -->
+  <div class="panel">
+    <div class="row">
+      <div class="col">
+        <label>Symbol</label>
+        <select id="symbol"></select>
+      </div>
+      <div class="col">
+        <label>Qty (units)</label>
+        <input id="qty" type="number" step="0.000001" value="0.001" />
+      </div>
+      <div class="col">
+        <label>Qty step</label>
+        <input id="qstep" type="number" step="0.000001" value="0.001" />
+      </div>
+      <div class="col">
+        <label>Panic hold (ms)</label>
+        <input id="panicHold" type="number" step="50" value="800" />
+      </div>
+    </div>
+    <div class="row muted" style="margin-top:8px">
+      <span class="chip">A → BUY market</span>
+      <span class="chip">B → SELL market</span>
+      <span class="chip">LB/RB → Qty − / +</span>
+      <span class="chip">Start → ARM toggle</span>
+      <span class="chip">D-Pad Down → PANIC</span>
+    </div>
+  </div>
+
+  <!-- 3) Manual actions -->
+  <div class="panel">
+    <div class="row">
+      <button class="btn green" id="buyBtn">BUY</button>
+      <button class="btn red" id="sellBtn">SELL</button>
+    </div>
+  </div>
+
+  <!-- 4) Log -->
+  <div class="panel">
+    <div class="row"><div class="h1" style="font-size:16px">Console</div></div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
 <script>
+/* ---------- tiny logger ---------- */
+const $ = sel => document.getElementById(sel);
+function logLine(msg, color) {
+  const el = document.createElement('div');
+  if (color) el.style.color = color;
+  el.textContent = msg;
+  const box = $('log');
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+}
+const LOG = {
+  info:m=>logLine(m),
+  ok:m=>logLine(m,'#22c55e'),
+  warn:m=>logLine(m,'#f59e0b'),
+  err:m=>logLine(m,'#ef4444')
+};
+window.log = (m)=>LOG.info(m); // for gamepad hook
+</script>
+
+<script>
+/* ---------- API client (persist base) ---------- */
 (function(){
-  const $=id=>document.getElementById(id), log=m=>{const el=$('log'); el.textContent+=m+"\n"; el.scrollTop=el.scrollHeight;};
-  const pill=$('pill'); const apiInput=$('apiBase'); const apiChip=$('apiChip');
-  let api=apiInput.value.trim().replace(/\/$/,'');
-  let exchange=localStorage.getItem('ex')||'hl';
-  let sizes={HYPE:+(localStorage.getItem('qtyHYPE')??10),ETH:+(localStorage.getItem('qtyETH')??1),BTC:+(localStorage.getItem('qtyBTC')??0.02)};
-  let mult=1;
-  $('exchange').value=exchange; $('qtyHYPE').value=String(sizes.HYPE); $('qtyETH').value=String(sizes.ETH); $('qtyBTC').value=String(sizes.BTC); apiChip.textContent=api;
-  const jget=async p=>{const r=await fetch(api+p); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json();}
-  const jpost=async (p,b)=>{const r=await fetch(api+p,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}); if(!r.ok) throw new Error('HTTP '+r.status); try{return await r.json();}catch{return {}}}
-  const setPill=a=>{pill.textContent=a?'ARMED':'DISARMED'; pill.className='pill '+(a?'armed':'disarmed');}
-  apiInput.onchange=()=>{api=apiInput.value.trim().replace(/\/$/,''); apiChip.textContent=api; log('API base '+api);};
-  $('pingBtn').onclick=async()=>{try{const s=await jget('/status'); setPill(!!s.armed); log('Ping '+JSON.stringify(s));}catch(e){log('Ping error '+e)}}
-  $('armOn').onclick=async()=>{try{const r=await jpost('/arm',{enabled:true}); log('ARM ON '+JSON.stringify(r)); $('pingBtn').click();}catch(e){log('ARM ON failed '+e)}}
-  $('armOff').onclick=async()=>{try{const r=await jpost('/arm',{enabled:false}); log('ARM OFF '+JSON.stringify(r)); $('pingBtn').click();}catch(e){log('ARM OFF failed '+e)}}
-  $('exchange').onchange=e=>{exchange=e.target.value; localStorage.setItem('ex',exchange); log('Exchange '+exchange.toUpperCase());}
-  $('saveSizes').onclick=()=>{sizes={HYPE:+$('qtyHYPE').value,ETH:+$('qtyETH').value,BTC:+$('qtyBTC').value}; localStorage.setItem('qtyHYPE',sizes.HYPE); localStorage.setItem('qtyETH',sizes.ETH); localStorage.setItem('qtyBTC',sizes.BTC); log('Sizes saved');}
-  document.querySelectorAll('[data-act]').forEach(btn=>btn.onclick=async()=>{const side=btn.dataset.act; const sym=btn.dataset.sym; const qty=sizes[sym]*mult; try{const r=await jpost(`/${exchange}/order`,{side,symbol:sym,qty,confirm:true}); log(`${side.toUpperCase()} ${sym} x${qty} → ${JSON.stringify(r)}`);}catch(e){log(`${side.toUpperCase()} ${sym} failed: ${e}`);}});
-  $('cancelAll').onclick=async()=>{try{const r=await jpost(`/${exchange}/cancelAll`); log('CancelAll → '+JSON.stringify(r));}catch(e){log('CancelAll failed '+e)}}
-  $('panic').onclick=async()=>{try{const r=await jpost(`/${exchange}/panicCloseAll`); log('PANIC → '+JSON.stringify(r));}catch(e){log('PANIC failed '+e)}}
-  const BTN={A:0,B:1,X:2,Y:3,LB:4,RB:5,BACK:6,START:7,GUIDE:8}; let last={}, lastHat='0,0,0,0', idx=null, seen=false;
-  const order=async(side,sym,qty)=>{try{const r=await jpost(`/${exchange}/order`,{side,symbol:sym,qty,confirm:true}); log(`[PAD] ${side} ${sym} x${qty} → `+JSON.stringify(r));}catch(e){log('[PAD] fail '+e);}}
-  const arm=async en=>{try{const r=await jpost('/arm',{enabled:en}); log('[PAD] ARM '+(en?'ON':'OFF')+' → '+JSON.stringify(r)); $('pingBtn').click();}catch(e){log('[PAD] ARM fail '+e);}}
-  const closeAll=async s=>{try{const r=await jpost(`/${exchange}/order`,{side:'close',symbol:s}); log('[PAD] CLOSE '+s+' → '+JSON.stringify(r));}catch(e){log('[PAD] close fail '+e);}}
-  const cancelAll=async()=>{try{const r=await jpost(`/${exchange}/cancelAll`); log('[PAD] CancelAll → '+JSON.stringify(r));}catch(e){log('[PAD] cancel fail '+e);}}
-  const panic=async()=>{try{const r=await jpost(`/${exchange}/panicCloseAll`); log('[PAD] PANIC → '+JSON.stringify(r));}catch(e){log('[PAD] panic fail '+e);}}
-  function buttons(gp){gp.buttons.forEach((b,i)=>{const p=b.pressed,w=last[i]||false; if(p&&!w){if(i===BTN.A)order('buy','HYPE',sizes.HYPE*mult); else if(i===BTN.B)order('sell','HYPE',sizes.HYPE*mult); else if(i===BTN.X)order('buy','ETH',sizes.ETH*mult); else if(i===BTN.Y)order('sell','ETH',sizes.ETH*mult); else if(i===BTN.LB)order('buy','BTC',sizes.BTC*mult); else if(i===BTN.RB)order('sell','BTC',sizes.BTC*mult); else if(i===BTN.START)arm(true); else if(i===BTN.BACK)arm(false); else if(i===BTN.GUIDE)panic();} last[i]=p;});}
-  function axes(gp){const RT=(gp.axes[5]||0)>0.5; const LT=Math.abs(gp.axes[2]||0)>0.5||Math.abs(gp.axes[4]||0)>0.5; mult=1; if(RT)mult*=2; if(LT)mult*=5;}
-  function hats(gp){const u=gp.buttons[12]?.pressed,d=gp.buttons[13]?.pressed,l=gp.buttons[14]?.pressed,r=gp.buttons[15]?.pressed; const cur=`${u?1:0},${d?1:0},${l?1:0},${r?1:0}`; if(cur!==lastHat){lastHat=cur; if(u)closeAll('HYPE'); else if(r)closeAll('ETH'); else if(d)closeAll('BTC'); else if(l)cancelAll();}}
-  function poll(){const pads=navigator.getGamepads?navigator.getGamepads():[]; const gp=pads[idx||0]; if(gp){if(!seen){seen=true; $('padName').innerHTML='<small class="muted">Gamepad: <b>'+gp.id+'</b></small>'; log('Connected '+gp.id);} buttons(gp); axes(gp); hats(gp);} requestAnimationFrame(poll);}
-  window.addEventListener('gamepadconnected',e=>{idx=e.gamepad.index; log('Gamepad idx '+idx);}); window.addEventListener('gamepaddisconnected',()=>{seen=false; idx=null; $('padName').innerHTML='<small class="muted">Gamepad: <em>not connected</em></small>';});
-  $('startPad').onclick=()=>{poll(); log('Polling gamepad...');};
-  (async()=>{try{const s=await jget('/status'); setPill(!!s.armed); log('Boot ping '+JSON.stringify(s));}catch(e){log('Boot ping error '+e);}})();
-})();</script>
-<script src="/gamepad_bootstrap.js"></script>
-</body></html>
+  const KEY="API_BASE";
+  let API_BASE = localStorage.getItem(KEY) || (location.origin + "/api");
+
+  function setBase(v){
+    API_BASE = String(v||"").replace(/\/+$/,'');
+    localStorage.setItem(KEY, API_BASE);
+    $('apiBase').value = API_BASE;
+    LOG.ok(`API set → ${API_BASE}`);
+  }
+  function getBase(){ return API_BASE; }
+
+  async function jget(p){
+    const url = p.startsWith("/api/") ? API_BASE + p.slice(4) : API_BASE + p;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error(`${r.status} ${url}`);
+    return r.json();
+  }
+  async function jpost(p, body){
+    const url = p.startsWith("/api/") ? API_BASE + p.slice(4) : API_BASE + p;
+    const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    if(!r.ok) throw new Error(`${r.status} ${url}`);
+    return r.json();
+  }
+
+  window.API = { setBase, getBase, jget, jpost };
+  $('apiBase').value = API_BASE;
+})();
+</script>
+
+<script>
+/* ---------- UI actions ---------- */
+const state = { armed:false };
+
+function setStatus(armed){
+  state.armed = !!armed;
+  $('statusText').textContent = state.armed ? 'ARMED' : 'DISARMED';
+  $('statusDot').style.background = state.armed ? '#22c55e' : '#ef4444';
+}
+
+async function refreshSymbols(){
+  try{
+    const { symbols } = await API.jget('/symbols'); // -> includes HYPE
+    const sel = $('symbol');
+    sel.innerHTML='';
+    for(const s of symbols){
+      const o=document.createElement('option'); o.value=s; o.textContent=s; sel.appendChild(o);
+    }
+    LOG.ok('Loaded symbols: '+symbols.join(', '));
+  }catch(e){ LOG.err('Load symbols failed: '+e); }
+}
+
+async function ping(){
+  const r = await API.jget('/ping');
+  LOG.ok('Ping ok: '+JSON.stringify(r));
+}
+
+async function health(){
+  try{
+    const r = await API.jget('/status');
+    setStatus(r.armed);
+    LOG.ok('Health → '+JSON.stringify(r));
+  }catch(e){ LOG.err('Health failed: '+e); }
+}
+
+async function arm(on){
+  try{
+    const r = await API.jpost('/arm',{armed:on});
+    setStatus(r.armed);
+    LOG.ok((on?'ARM ON':'ARM OFF')+' → '+JSON.stringify(r));
+  }catch(e){ LOG.err((on?'ARM ON':'ARM OFF')+' failed: '+e); }
+}
+
+async function panic(){
+  try{
+    LOG.warn('PANIC: Closing all positions…');
+    const r = await API.jpost('/panic-close');
+    LOG.ok('PANIC RESULT → '+JSON.stringify(r));
+  }catch(e){ LOG.err('PANIC failed: '+e); }
+}
+
+async function order(side){
+  const symbol = $('symbol').value || 'ETH';
+  const qty = parseFloat($('qty').value||'0')||0;
+  try{
+    const r = await API.jpost('/order',{symbol,side,qty});
+    if(r.ok && r.fill) LOG.ok('FILL → '+JSON.stringify(r));
+    else LOG.info('ORDER → '+JSON.stringify(r));
+  }catch(e){ LOG.err(`${side.toUpperCase()} failed: ${e}`); }
+}
+
+function bumpQty(sign){
+  const step = parseFloat($('qstep').value||'0')||0;
+  const val = Math.max(0,(parseFloat($('qty').value||'0')||0)+sign*step);
+  $('qty').value = val.toFixed(6);
+  LOG.info((sign>0?'Qty ↑':'Qty ↓')+' → '+$('qty').value);
+}
+
+/* wire buttons */
+$('saveApi').onclick = async ()=>{
+  API.setBase($('apiBase').value.trim());
+  try{ await ping(); await refreshSymbols(); await health(); }catch(e){ LOG.err('Boot ping error: '+e); }
+};
+$('healthBtn').onclick = health;
+$('armOn').onclick = ()=>arm(true);
+$('armOff').onclick = ()=>arm(false);
+$('panicBtn').onclick = panic;
+$('buyBtn').onclick = ()=>order('buy');
+$('sellBtn').onclick = ()=>order('sell');
+
+/* boot */
+(async()=>{
+  try{
+    await ping();
+    await refreshSymbols();
+    await health();
+  }catch(e){
+    LOG.err('Boot ping error: '+e);
+    LOG.info('Tip: set API Base to your backend (e.g. http://165.232.135.147:8000/api) and click “Save & Ping”.');
+  }
+})();
+</script>
+
+<script>
+/* ---------- Gamepad poller (edge detection) ---------- */
+(function(){
+  const POLL_MS = 16;
+  let prevButtons=[];
+
+  function getState(){
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads && pads[0];
+    if(!gp) return {buttons:[],axes:[]};
+    const buttons = gp.buttons.map(b=>({pressed:!!b.pressed,value:+b.value||0}));
+    const axes = gp.axes ? gp.axes.slice() : [];
+    return {buttons,axes};
+  }
+  function justPressed(curr,prev){
+    const out=[]; const n=Math.max(curr.length,prev.length);
+    for(let i=0;i<n;i++){
+      const c=curr[i]?.pressed||false; const p=prev[i]?.pressed||false;
+      if(c && !p) out.push(i);
+    }
+    return out;
+  }
+  function tick(){
+    const {buttons,axes}=getState();
+    const edges=justPressed(buttons,prevButtons);
+    for(const idx of edges){ window.log?.(`Button ${idx} pressed`); }
+    if(typeof window.onGamepadFrame==='function'){
+      try{ window.onGamepadFrame(buttons,axes,edges); }catch(e){ console.error('onGamepadFrame error',e); }
+    }
+    prevButtons=buttons;
+    setTimeout(tick,POLL_MS);
+  }
+  window.addEventListener('gamepadconnected',()=>{
+    window.log?.('Polling started. Press any controller button.');
+    tick();
+  });
+  setTimeout(()=>{
+    const pads=navigator.getGamepads?navigator.getGamepads():[];
+    if(pads && pads[0]){ window.log?.('Polling started. Press any controller button.'); tick(); }
+  },250);
+})();
+</script>
+
+<script>
+/* ---------- Button mapping (PANIC on D-pad Down) ---------- */
+(function(){
+  const BTN={ A:0,B:1,X:2,Y:3, LB:4,RB:5, BACK:8,START:9, GUIDE:10, LSTICK:11,RSTICK:12, DPAD_UP:12,DPAD_DOWN:13,DPAD_LEFT:14,DPAD_RIGHT:15 };
+
+  window.onGamepadFrame = (buttons,axes,edges)=>{
+    if(!Array.isArray(edges)) return;
+    for(const i of edges){
+      switch(i){
+        case BTN.A: order('buy'); break;
+        case BTN.B: order('sell'); break;
+        case BTN.LB: bumpQty(-1); break;
+        case BTN.RB: bumpQty(+1); break;
+        case BTN.START: arm(!state.armed); break;
+        case BTN.DPAD_DOWN: panic(); break; // single-press PANIC
+        default: break;
+      }
+    }
+  };
+})();
+</script>
+</body>
+</html>
+

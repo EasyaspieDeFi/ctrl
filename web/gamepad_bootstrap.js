@@ -1,51 +1,58 @@
-(() => {
-  const CSRF = '97fb219f44502d27f7a428dc3dec2112';
-  const pageLog = (m) => (window.log ? window.log(m) : console.log('[gp]', m));
+// Lightweight Gamepad poller → calls window.onGamepadFrame(buttons, axes, justPressed)
+(function () {
+  const POLL_MS = 16;
+  let prevButtons = [];
 
-  async function api(path, opts={}) {
-    const res = await fetch('/api'+path, {
-      credentials: 'include',  // works fine with Basic Auth
-      headers: {'X-CTRL-CSRF': CSRF, 'Content-Type':'application/json'},
-      ...opts,
-    });
-    if (!res.ok) throw new Error('HTTP '+res.status);
-    return res.json();
+  function getState() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads && pads[0];
+    if (!gp) return { buttons: [], axes: [] };
+    const buttons = gp.buttons.map(b => ({ pressed: !!b.pressed, value: +b.value || 0 }));
+    const axes = gp.axes ? gp.axes.slice() : [];
+    return { buttons, axes };
   }
 
-  // convenience actions (call these on button press)
-  window.ctrlApi = {
-    status: () => api('/status'),
-    armOn:  () => api('/arm/on',  {method:'POST'}),
-    armOff: () => api('/arm/off', {method:'POST'}),
-    buy: (symbol, qty, price=null) =>
-      api('/hl/paper/order', {method:'POST', body: JSON.stringify({symbol, side:'buy', qty, price})}),
-    sell: (symbol, qty, price=null) =>
-      api('/hl/paper/order', {method:'POST', body: JSON.stringify({symbol, side:'sell', qty, price})}),
-    positions: () => api('/hl/paper/positions'),
-  };
-
-  // minimal polling to prove it works without touching your UI wiring:
-  let started=false, chosen;
-  function poll() {
-    if (!started) return;
-    const pads = (navigator.getGamepads && navigator.getGamepads()) ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
-    if (!chosen && pads.length) chosen = pads.find(p=>p.mapping==='standard') || pads[0];
-    if (chosen) {
-      const b = chosen.buttons.map((x,i)=>x.pressed?i:null).filter(i=>i!==null);
-      if (b.includes(0)) { // A -> buy tiny
-        window.ctrlApi.buy('BTC-PERP', 0.001).then(r=>pageLog('BUY', r)).catch(e=>pageLog('BUY fail', e));
-      }
-      if (b.includes(1)) { // B -> sell tiny
-        window.ctrlApi.sell('BTC-PERP', 0.001).then(r=>pageLog('SELL', r)).catch(e=>pageLog('SELL fail', e));
-      }
-      if (b.includes(9)) { // START -> toggle arm
-        window.ctrlApi.status().then(s => {
-          const go = s.armed ? 'off' : 'on';
-          return window.ctrlApi['arm'+(go==='on'?'On':'Off')]().then(r=>pageLog('ARM '+go.toUpperCase(), r));
-        }).catch(e=>pageLog('ARM fail', e));
-      }
+  function computeJustPressed(curr, prev) {
+    const out = [];
+    const n = Math.max(curr.length, prev.length);
+    for (let i = 0; i < n; i++) {
+      const c = curr[i]?.pressed || false;
+      const p = prev[i]?.pressed || false;
+      if (c && !p) out.push(i);
     }
-    requestAnimationFrame(poll);
+    return out;
   }
-  window.startGamepad = () => { started=true; pageLog('Polling gamepad...'); poll(); };
+
+  function tick() {
+    const { buttons, axes } = getState();
+    const justPressed = computeJustPressed(buttons, prevButtons);
+
+    // Edge log (optional): if window.log exists, use it
+    for (const idx of justPressed) {
+      if (window.log) window.log(`Button ${idx} pressed`);
+      else console.log(`Button ${idx} pressed`);
+    }
+
+    if (typeof window.onGamepadFrame === 'function') {
+      try { window.onGamepadFrame(buttons, axes, justPressed); }
+      catch (e) { console.error('onGamepadFrame error', e); }
+    }
+
+    prevButtons = buttons;
+    setTimeout(tick, POLL_MS);
+  }
+
+  function start() {
+    if (window.log) window.log('Polling started. Press any controller button.');
+    else console.log('Polling started. Press any controller button.');
+    tick();
+  }
+
+  window.addEventListener('gamepadconnected', start);
+  // If already connected (Chrome), kick off shortly after load
+  setTimeout(() => {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    if (pads && pads[0]) start();
+  }, 250);
 })();
+
